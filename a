@@ -1,0 +1,133 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Player = Players.LocalPlayer
+
+local Database = {}
+local function LoadDB()
+    local a = ReplicatedStorage:FindFirstChild("Animals", true)
+    if a and a:IsA("ModuleScript") then
+        local s, d = pcall(require, a)
+        if s then for k, i in pairs(d) do if i.Generation then Database[k] = tonumber(tostring(i.Generation)) or 0 end end end
+    end
+end
+LoadDB()
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Schmeckt_Sniper"
+gui.ResetOnSpawn = false
+gui.Parent = Player.PlayerGui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 200, 0, 160)
+main.Position = UDim2.new(0, 460, 0.5, -80)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+main.Parent = gui
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+local stroke = Instance.new("UIStroke", main)
+stroke.Color = Color3.fromRGB(138, 43, 226)
+stroke.Thickness = 2
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 25)
+title.BackgroundTransparency = 1
+title.Text = "PET SNIPER"
+title.TextColor3 = Color3.fromRGB(138, 43, 226)
+title.Font = Enum.Font.GothamBlack
+title.TextSize = 14
+title.Parent = main
+
+local info = Instance.new("TextLabel")
+info.Size = UDim2.new(1, 0, 0, 20)
+info.Position = UDim2.new(0, 0, 0, 30)
+info.BackgroundTransparency = 1
+info.Text = "Best: None"
+info.TextColor3 = Color3.fromRGB(200, 200, 200)
+info.Font = Enum.Font.Gotham
+info.TextSize = 12
+info.Parent = main
+
+local dist = Instance.new("TextLabel")
+dist.Size = UDim2.new(1, 0, 0, 20)
+dist.Position = UDim2.new(0, 0, 0, 50)
+dist.BackgroundTransparency = 1
+dist.Text = "Dist: --"
+dist.TextColor3 = Color3.fromRGB(150, 150, 150)
+dist.Font = Enum.Font.Gotham
+dist.TextSize = 12
+dist.Parent = main
+
+local btn = Instance.new("TextButton")
+btn.Size = UDim2.new(0.9, 0, 0, 40)
+btn.Position = UDim2.new(0.05, 0, 0, 100)
+btn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+btn.Text = "TELEPORT"
+btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+btn.Font = Enum.Font.GothamBold
+btn.TextSize = 14
+btn.Parent = main
+Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+local bestPos = nil
+
+btn.MouseButton1Click:Connect(function()
+    if bestPos and Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") then
+        Player.Character.HumanoidRootPart.CFrame = CFrame.new(bestPos + Vector3.new(0, 3, 0))
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    local bVal, bModel, bPos = -1, nil, nil
+    local myPlot = nil
+    for _, p in ipairs(Workspace.Plots:GetChildren()) do
+        for _, o in ipairs(p:GetDescendants()) do
+            if o:IsA("TextLabel") and o.Text and o.Text:find(Player.Name) then myPlot = p break end
+        end
+    end
+    
+    for _, plot in ipairs(Workspace.Plots:GetChildren()) do
+        if plot ~= myPlot then
+            for _, obj in ipairs(plot:GetDescendants()) do
+                if obj:IsA("Model") and Database[obj.Name] then
+                    local val = Database[obj.Name]
+                    if val > bVal then
+                        local r = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
+                        if r then bVal = val; bModel = obj; bPos = r.Position end
+                    end
+                end
+            end
+        end
+    end
+    
+    if bModel then
+        bestPos = bPos
+        info.Text = "Best: " .. bModel.Name .. " (Gen " .. bVal .. ")"
+        if Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") then
+            dist.Text = math.floor((Player.Character.HumanoidRootPart.Position - bPos).Magnitude) .. "m"
+        end
+    else
+        bestPos = nil
+        info.Text = "Best: None"
+        dist.Text = "Dist: --"
+    end
+end)
+
+local dragging, dragStart, startPos
+main.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = i.Position
+        startPos = main.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = i.Position - dragStart
+        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+end)
