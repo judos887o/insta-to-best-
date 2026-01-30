@@ -3,131 +3,271 @@ local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
-local Player = Players.LocalPlayer
 
-local Database = {}
-local function LoadDB()
-    local a = ReplicatedStorage:FindFirstChild("Animals", true)
-    if a and a:IsA("ModuleScript") then
-        local s, d = pcall(require, a)
-        if s then for k, i in pairs(d) do if i.Generation then Database[k] = tonumber(tostring(i.Generation)) or 0 end end end
-    end
-end
-LoadDB()
+local LP = Players.LocalPlayer
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "Schmeckt_Sniper"
-gui.ResetOnSpawn = false
-gui.Parent = Player.PlayerGui
+task.spawn(function()
+    if not game:IsLoaded() then game.Loaded:Wait() end
 
-local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 200, 0, 160)
-main.Position = UDim2.new(0, 460, 0.5, -80)
-main.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
-main.Parent = gui
-Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke", main)
-stroke.Color = Color3.fromRGB(138, 43, 226)
-stroke.Thickness = 2
+    local SNIPE_POSITIONS = {
+        Vector3.new(-347.46, -7.30, 95.97),
+        Vector3.new(-347.47, -7.30, 133.24),
+        Vector3.new(-349.06, -7.30, 26.71),
+        Vector3.new(-347.75, -7.30, -13.94)
+    }
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 25)
-title.BackgroundTransparency = 1
-title.Text = "PET SNIPER"
-title.TextColor3 = Color3.fromRGB(138, 43, 226)
-title.Font = Enum.Font.GothamBlack
-title.TextSize = 14
-title.Parent = main
-
-local info = Instance.new("TextLabel")
-info.Size = UDim2.new(1, 0, 0, 20)
-info.Position = UDim2.new(0, 0, 0, 30)
-info.BackgroundTransparency = 1
-info.Text = "Best: None"
-info.TextColor3 = Color3.fromRGB(200, 200, 200)
-info.Font = Enum.Font.Gotham
-info.TextSize = 12
-info.Parent = main
-
-local dist = Instance.new("TextLabel")
-dist.Size = UDim2.new(1, 0, 0, 20)
-dist.Position = UDim2.new(0, 0, 0, 50)
-dist.BackgroundTransparency = 1
-dist.Text = "Dist: --"
-dist.TextColor3 = Color3.fromRGB(150, 150, 150)
-dist.Font = Enum.Font.Gotham
-dist.TextSize = 12
-dist.Parent = main
-
-local btn = Instance.new("TextButton")
-btn.Size = UDim2.new(0.9, 0, 0, 40)
-btn.Position = UDim2.new(0.05, 0, 0, 100)
-btn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
-btn.Text = "TELEPORT"
-btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-btn.Font = Enum.Font.GothamBold
-btn.TextSize = 14
-btn.Parent = main
-Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-
-local bestPos = nil
-
-btn.MouseButton1Click:Connect(function()
-    if bestPos and Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") then
-        Player.Character.HumanoidRootPart.CFrame = CFrame.new(bestPos + Vector3.new(0, 3, 0))
-    end
-end)
-
-RunService.RenderStepped:Connect(function()
-    local bVal, bModel, bPos = -1, nil, nil
-    local myPlot = nil
-    for _, p in ipairs(Workspace.Plots:GetChildren()) do
-        for _, o in ipairs(p:GetDescendants()) do
-            if o:IsA("TextLabel") and o.Text and o.Text:find(Player.Name) then myPlot = p break end
-        end
-    end
-    
-    for _, plot in ipairs(Workspace.Plots:GetChildren()) do
-        if plot ~= myPlot then
-            for _, obj in ipairs(plot:GetDescendants()) do
-                if obj:IsA("Model") and Database[obj.Name] then
-                    local val = Database[obj.Name]
-                    if val > bVal then
-                        local r = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
-                        if r then bVal = val; bModel = obj; bPos = r.Position end
+    local Database = {}
+    local function LoadDatabase()
+        local animals = ReplicatedStorage:FindFirstChild("Animals", true)
+        if animals and animals:IsA("ModuleScript") then
+            local success, data = pcall(require, animals)
+            if success then
+                for key, info in pairs(data) do
+                    if info.Generation then
+                        local val = tonumber(tostring(info.Generation)) or 0
+                        Database[key] = val
                     end
                 end
             end
         end
     end
-    
-    if bModel then
-        bestPos = bPos
-        info.Text = "Best: " .. bModel.Name .. " (Gen " .. bVal .. ")"
-        if Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") then
-            dist.Text = math.floor((Player.Character.HumanoidRootPart.Position - bPos).Magnitude) .. "m"
-        end
-    else
-        bestPos = nil
-        info.Text = "Best: None"
-        dist.Text = "Dist: --"
-    end
-end)
+    LoadDatabase()
 
-local dragging, dragStart, startPos
-main.InputBegan:Connect(function(i)
-    if i.UserInputType == Enum.UserInputType.MouseButton1 then
-        dragging = true
-        dragStart = i.Position
-        startPos = main.Position
+    local targetIndicator = nil
+
+    local function CreateIndicator()
+        if targetIndicator then targetIndicator:Destroy() end
+        
+        local part = Instance.new("Part")
+        part.Name = "TargetIndicator"
+        part.Shape = Enum.PartType.Cylinder
+        part.Size = Vector3.new(0.3, 8, 8)
+        part.Color = Color3.fromRGB(138, 43, 226)
+        part.Material = Enum.Material.Neon
+        part.Anchored = true
+        part.CanCollide = false
+        part.Transparency = 0.3
+        part.CFrame = CFrame.new(0, -1000, 0) * CFrame.Angles(0, 0, math.rad(90))
+        part.Parent = Workspace
+        
+        targetIndicator = part
+        return part
     end
-end)
-UserInputService.InputChanged:Connect(function(i)
-    if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
-        local delta = i.Position - dragStart
-        main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+
+    local function GetMyPlot()
+        local plots = Workspace:FindFirstChild("Plots")
+        if not plots then return nil end
+        
+        for _, plot in pairs(plots:GetChildren()) do
+            for _, obj in pairs(plot:GetDescendants()) do
+                if obj:IsA("TextLabel") and obj.Text then
+                    if obj.Text:find(LP.Name) or obj.Text:find(LP.DisplayName) then
+                        return plot
+                    end
+                end
+            end
+        end
+        return nil
     end
-end)
-UserInputService.InputEnded:Connect(function(i)
-    if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+
+    local function GetBestPet()
+        local bestModel, bestValue, bestPos = nil, -1, nil
+        local plots = Workspace:FindFirstChild("Plots")
+        if not plots then return end
+        
+        local myPlot = GetMyPlot()
+        
+        for _, plot in pairs(plots:GetChildren()) do
+            if plot ~= myPlot then
+                for _, obj in pairs(plot:GetDescendants()) do
+                    if obj:IsA("Model") and Database[obj.Name] then
+                        local val = Database[obj.Name]
+                        if val > bestValue then
+                            local root = obj:FindFirstChild("HumanoidRootPart") or obj.PrimaryPart
+                            if root then
+                                bestValue, bestModel, bestPos = val, obj, root.Position
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        
+        return bestModel, bestPos, bestValue
+    end
+
+    local function GetNearestSnipePosition(petPos)
+        if not petPos then return nil end
+        
+        local nearestPos = SNIPE_POSITIONS[1]
+        local shortestDist = (petPos - nearestPos).Magnitude
+        
+        for i = 2, #SNIPE_POSITIONS do
+            local dist = (petPos - SNIPE_POSITIONS[i]).Magnitude
+            if dist < shortestDist then
+                shortestDist = dist
+                nearestPos = SNIPE_POSITIONS[i]
+            end
+        end
+        
+        return nearestPos
+    end
+
+    local function ExecuteSnipe(btnRef)
+        local Char = LP.Character
+        local HRP = Char and Char:FindFirstChild("HumanoidRootPart")
+        if not HRP then return end
+        
+        local model, petPos, petValue = GetBestPet()
+        if not model or not petPos then return end
+        
+        local targetPos = GetNearestSnipePosition(petPos)
+        if not targetPos then return end
+        
+        if btnRef then btnRef.Text = "Teleporting..." end
+        
+        HRP.CFrame = CFrame.lookAt(targetPos, petPos)
+        task.wait(0.2)
+        HRP.CFrame = CFrame.new(petPos)
+        
+        if btnRef then btnRef.Text = "START SNIPE" end
+    end
+
+    local parent = LP:WaitForChild("PlayerGui")
+    if parent:FindFirstChild("PetSniper") then parent.PetSniper:Destroy() end
+
+    local gui4 = Instance.new("ScreenGui")
+    gui4.Name = "PetSniper"
+    gui4.ResetOnSpawn = false
+    gui4.Parent = parent
+
+    local Main = Instance.new("Frame")
+    Main.Size = UDim2.new(0, 200, 0, 150)
+    Main.Position = UDim2.new(1, -610, 1, -160)
+    Main.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+    Main.Parent = gui4
+    Instance.new("UICorner", Main)
+
+    local stroke4 = Instance.new("UIStroke", Main)
+    stroke4.Color = Color3.fromRGB(138, 43, 226)
+    stroke4.Thickness = 2
+
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, 0, 0, 25)
+    Title.BackgroundTransparency = 1
+    Title.Text = "PET SNIPER"
+    Title.TextColor3 = Color3.fromRGB(138, 43, 226)
+    Title.Font = Enum.Font.GothamBlack
+    Title.TextSize = 14
+    Title.Parent = Main
+
+    local InfoLabel = Instance.new("TextLabel")
+    InfoLabel.Name = "InfoLabel"
+    InfoLabel.Size = UDim2.new(0.9, 0, 0, 20)
+    InfoLabel.Position = UDim2.new(0.05, 0, 0, 28)
+    InfoLabel.BackgroundTransparency = 1
+    InfoLabel.Text = "Best: None"
+    InfoLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    InfoLabel.Font = Enum.Font.Gotham
+    InfoLabel.TextSize = 11
+    InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+    InfoLabel.Parent = Main
+
+    local DistLabel = Instance.new("TextLabel")
+    DistLabel.Name = "DistLabel"
+    DistLabel.Size = UDim2.new(0.9, 0, 0, 20)
+    DistLabel.Position = UDim2.new(0.05, 0, 0, 48)
+    DistLabel.BackgroundTransparency = 1
+    DistLabel.Text = "Dist: --"
+    DistLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+    DistLabel.Font = Enum.Font.Gotham
+    DistLabel.TextSize = 11
+    DistLabel.TextXAlignment = Enum.TextXAlignment.Left
+    DistLabel.Parent = Main
+
+    local SpotLabel = Instance.new("TextLabel")
+    SpotLabel.Name = "SpotLabel"
+    SpotLabel.Size = UDim2.new(0.9, 0, 0, 20)
+    SpotLabel.Position = UDim2.new(0.05, 0, 0, 68)
+    SpotLabel.BackgroundTransparency = 1
+    SpotLabel.Text = "Spot: --"
+    SpotLabel.TextColor3 = Color3.fromRGB(180, 130, 255)
+    SpotLabel.Font = Enum.Font.Gotham
+    SpotLabel.TextSize = 10
+    SpotLabel.TextXAlignment = Enum.TextXAlignment.Left
+    SpotLabel.Parent = Main
+
+    local TPBtn = Instance.new("TextButton")
+    TPBtn.Size = UDim2.new(0.9, 0, 0, 40)
+    TPBtn.Position = UDim2.new(0.05, 0, 0, 95)
+    TPBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+    TPBtn.Text = "START SNIPE"
+    TPBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TPBtn.Font = Enum.Font.GothamBold
+    TPBtn.TextSize = 14
+    TPBtn.Parent = Main
+    Instance.new("UICorner", TPBtn)
+
+    TPBtn.MouseButton1Click:Connect(function()
+        task.spawn(function()
+            ExecuteSnipe(TPBtn)
+        end)
+    end)
+
+    CreateIndicator()
+
+    RunService.RenderStepped:Connect(function()
+        local model, petPos, petValue = GetBestPet()
+        
+        if model and petPos then
+            local targetPos = GetNearestSnipePosition(petPos)
+            
+            if targetPos and targetIndicator then
+                targetIndicator.CFrame = CFrame.new(targetPos.X, targetPos.Y + 0.1, targetPos.Z) * CFrame.Angles(0, 0, math.rad(90))
+            end
+            
+            InfoLabel.Text = "Best: " .. model.Name .. " (Gen " .. petValue .. ")"
+            
+            local Char = LP.Character
+            local HRP = Char and Char:FindFirstChild("HumanoidRootPart")
+            if HRP then
+                local dist = math.floor((HRP.Position - petPos).Magnitude)
+                DistLabel.Text = "Dist: " .. dist .. "m"
+            end
+            
+            if targetPos then
+                local spotDist = math.floor((petPos - targetPos).Magnitude)
+                SpotLabel.Text = "Spot: " .. spotDist .. "m from pet"
+            end
+        else
+            InfoLabel.Text = "Best: None"
+            DistLabel.Text = "Dist: --"
+            SpotLabel.Text = "Spot: --"
+            if targetIndicator then
+                targetIndicator.CFrame = CFrame.new(0, -1000, 0)
+            end
+        end
+    end)
+
+    local dragging, dragStart, startPos
+    Main.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = i.Position
+            startPos = Main.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
 end)
